@@ -1,0 +1,457 @@
+
+<style>
+.tab{background:none;border:none;padding:8px 14px;cursor:pointer;font-size:13px;color:var(--color-text-secondary);border-bottom:2px solid transparent;}
+.tab.active{color:var(--color-text-primary);border-bottom-color:var(--color-text-primary);font-weight:500;}
+.panel{display:none;}.panel.active{display:block;}
+table{width:100%;border-collapse:collapse;}
+th{text-align:right;padding:7px 10px;font-size:11px;color:var(--color-text-secondary);font-weight:500;text-transform:uppercase;letter-spacing:.04em;border-bottom:.5px solid var(--color-border-tertiary);cursor:pointer;white-space:nowrap;}
+th:first-child,th:nth-child(2){text-align:left;}
+td{padding:7px 10px;border-bottom:.5px solid var(--color-border-tertiary);font-size:12px;font-family:var(--font-mono);text-align:right;white-space:nowrap;vertical-align:middle;}
+td:first-child,td:nth-child(2){text-align:left;font-family:var(--font-sans);}
+tr:hover td{background:var(--color-background-secondary);}
+.pos{color:#3B6D11;}.neg{color:#A32D2D;}
+.pill{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:500;}
+input.pe{width:72px;font-family:var(--font-mono);font-size:12px;text-align:right;background:var(--color-background-secondary);border:.5px solid var(--color-border-primary);border-radius:4px;padding:2px 5px;}
+</style>
+
+<div style="padding:.25rem 0;">
+<div style="display:flex;border-bottom:.5px solid var(--color-border-tertiary);margin-bottom:1.25rem;overflow-x:auto;gap:0;">
+  <button class="tab active" onclick="show('dash',this)">總覽</button>
+  <button class="tab" onclick="show('stocks',this)">股票</button>
+  <button class="tab" onclick="show('options',this)">選擇權</button>
+  <button class="tab" onclick="show('funds',this)">基金</button>
+  <button class="tab" onclick="show('trades',this)">交易記錄</button>
+  <button class="tab" onclick="show('settings',this)">設定</button>
+</div>
+
+<div id="panel-dash" class="panel active">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:10px;margin-bottom:1.25rem;">
+    <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;">
+      <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">資產總值 (TWD)</div>
+      <div style="font-size:20px;font-weight:500;font-family:var(--font-mono);" id="s-total">—</div>
+    </div>
+    <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;">
+      <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">美股市值 (USD)</div>
+      <div style="font-size:20px;font-weight:500;font-family:var(--font-mono);" id="s-us">—</div>
+    </div>
+    <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;">
+      <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">台股市值 (TWD)</div>
+      <div style="font-size:20px;font-weight:500;font-family:var(--font-mono);" id="s-tw">—</div>
+    </div>
+    <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;">
+      <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">選擇權市值 (USD)</div>
+      <div style="font-size:20px;font-weight:500;font-family:var(--font-mono);" id="s-opt">—</div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px;margin-bottom:1.5rem;">
+    <div>
+      <div style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;">資產分類</div>
+      <div id="alloc-legend" style="display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px;font-size:11px;color:var(--color-text-secondary);"></div>
+      <div style="position:relative;height:200px;"><canvas id="chart-alloc"></canvas></div>
+    </div>
+    <div>
+      <div style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;">股票類別分布 (TWD)</div>
+      <div style="position:relative;height:230px;"><canvas id="chart-cat"></canvas></div>
+    </div>
+  </div>
+  <div style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;">前十大持股</div>
+  <div id="top-holdings"></div>
+</div>
+
+<div id="panel-stocks" class="panel">
+  <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap;">
+    <select id="filter-region" onchange="renderStocks()" style="font-size:13px;"><option value="all">全部市場</option><option value="US">美股</option><option value="TW">台股</option></select>
+    <select id="filter-type" onchange="renderStocks()" style="font-size:13px;"><option value="all">全部類型</option><option value="Stock">個股</option><option value="ETF">ETF</option></select>
+    <span style="font-size:12px;color:var(--color-text-secondary);margin-left:auto;" id="stock-count"></span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:12px;align-items:end;">
+    <input id="new-ticker" placeholder="代號" style="font-size:13px;padding:6px;border:1px solid var(--color-border-tertiary);border-radius:4px;">
+    <input id="new-name" placeholder="名稱" style="font-size:13px;padding:6px;border:1px solid var(--color-border-tertiary);border-radius:4px;">
+    <input id="new-shares" placeholder="股數" type="number" style="font-size:13px;padding:6px;border:1px solid var(--color-border-tertiary);border-radius:4px;">
+    <input id="new-price" placeholder="現價" type="number" step="0.01" style="font-size:13px;padding:6px;border:1px solid var(--color-border-tertiary);border-radius:4px;">
+    <input id="new-cost" placeholder="成本" type="number" step="0.01" style="font-size:13px;padding:6px;border:1px solid var(--color-border-tertiary);border-radius:4px;">
+    <select id="new-currency" style="font-size:13px;padding:6px;border:1px solid var(--color-border-tertiary);border-radius:4px;"><option value="USD">USD</option><option value="TWD">TWD</option></select>
+    <select id="new-type" style="font-size:13px;padding:6px;border:1px solid var(--color-border-tertiary);border-radius:4px;"><option value="Stock">個股</option><option value="ETF">ETF</option></select>
+    <input id="new-cat" placeholder="類別" style="font-size:13px;padding:6px;border:1px solid var(--color-border-tertiary);border-radius:4px;">
+    <button onclick="addStock()" style="font-size:13px;padding:7px 12px;border:none;border-radius:6px;background:var(--color-brand-primary);color:#fff;cursor:pointer;">新增持股</button>
+  </div>
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr>
+        <th onclick="sortStocks('t')" style="text-align:left;">代號</th>
+        <th onclick="sortStocks('n')" style="text-align:left;">名稱</th>
+        <th onclick="sortStocks('sh')">股數</th>
+        <th onclick="sortStocks('p')">現價 ✎</th>
+        <th onclick="sortStocks('mv')">市值</th>
+        <th onclick="sortStocks('cost')">成本</th>
+        <th onclick="sortStocks('pnl')">未實現損益</th>
+        <th onclick="sortStocks('pct')">報酬率</th>
+        <th onclick="sortStocks('mvTWD')">市值(TWD)</th>
+      </tr></thead>
+      <tbody id="stocks-tbody"></tbody>
+      <tfoot id="stocks-tfoot"></tfoot>
+    </table>
+  </div>
+</div>
+
+<div id="panel-options" class="panel">
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr>
+        <th style="text-align:left;">代號</th>
+        <th style="text-align:left;">類型</th>
+        <th>履約價</th>
+        <th style="text-align:left;">到期日</th>
+        <th>部位(股)</th>
+        <th>現價 ✎</th>
+        <th>市值 USD</th>
+        <th>成本 USD</th>
+        <th>損益 USD</th>
+        <th>報酬率</th>
+        <th>市值 TWD</th>
+      </tr></thead>
+      <tbody id="options-tbody"></tbody>
+      <tfoot id="options-tfoot"></tfoot>
+    </table>
+  </div>
+</div>
+
+<div id="panel-funds" class="panel">
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr>
+        <th style="text-align:left;">名稱</th>
+        <th style="text-align:left;">幣別</th>
+        <th>單位數</th>
+        <th>現價</th>
+        <th>市值</th>
+        <th>成本</th>
+        <th>損益</th>
+        <th>市值 TWD</th>
+      </tr></thead>
+      <tbody id="funds-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="panel-trades" class="panel">
+  <details style="margin-bottom:1rem;background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;">
+    <summary style="cursor:pointer;font-size:13px;font-weight:500;">+ 新增交易記錄</summary>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px;">
+      <div><label style="font-size:11px;color:var(--color-text-secondary);display:block;margin-bottom:3px;">日期</label><input type="date" id="t-date" style="width:100%;font-size:13px;box-sizing:border-box;"></div>
+      <div><label style="font-size:11px;color:var(--color-text-secondary);display:block;margin-bottom:3px;">類型</label><select id="t-type" style="width:100%;font-size:13px;"><option>Buy</option><option>Sell</option></select></div>
+      <div><label style="font-size:11px;color:var(--color-text-secondary);display:block;margin-bottom:3px;">代號</label><input type="text" id="t-ticker" placeholder="NVDA" style="width:100%;font-size:13px;box-sizing:border-box;"></div>
+      <div><label style="font-size:11px;color:var(--color-text-secondary);display:block;margin-bottom:3px;">股數</label><input type="number" id="t-shares" placeholder="100" style="width:100%;font-size:13px;box-sizing:border-box;"></div>
+      <div><label style="font-size:11px;color:var(--color-text-secondary);display:block;margin-bottom:3px;">成交價</label><input type="number" id="t-price" placeholder="50.00" step="0.01" style="width:100%;font-size:13px;box-sizing:border-box;"></div>
+      <div><label style="font-size:11px;color:var(--color-text-secondary);display:block;margin-bottom:3px;">幣別</label><select id="t-currency" style="width:100%;font-size:13px;"><option>USD</option><option>TWD</option></select></div>
+    </div>
+    <button onclick="addTrade()" style="margin-top:10px;font-size:13px;">記錄交易 ↗</button>
+  </details>
+  <div style="overflow-x:auto;"><table>
+    <thead><tr>
+      <th style="text-align:left;">日期</th><th style="text-align:left;">代號</th><th style="text-align:left;">操作</th>
+      <th>股數</th><th>成交價</th><th>成交金額</th><th style="text-align:left;">幣別</th>
+    </tr></thead>
+    <tbody id="trades-tbody"></tbody>
+  </table></div>
+</div>
+
+<div id="panel-settings" class="panel">
+  <div style="max-width:460px;">
+    <div style="font-size:13px;font-weight:500;margin-bottom:10px;">匯率設定 (→ TWD)</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:1.5rem;">
+      <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;"><label style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px;">USD / TWD</label><input type="number" id="fx-usd" step="0.001" oninput="updateFX()" style="font-size:18px;font-family:var(--font-mono);font-weight:500;background:none;border:none;outline:none;width:100%;color:var(--color-text-primary);"></div>
+      <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;"><label style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px;">JPY / TWD</label><input type="number" id="fx-jpy" step="0.0001" oninput="updateFX()" style="font-size:18px;font-family:var(--font-mono);font-weight:500;background:none;border:none;outline:none;width:100%;color:var(--color-text-primary);"></div>
+      <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;"><label style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px;">ZAR / TWD</label><input type="number" id="fx-zar" step="0.001" oninput="updateFX()" style="font-size:18px;font-family:var(--font-mono);font-weight:500;background:none;border:none;outline:none;width:100%;color:var(--color-text-primary);"></div>
+      <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;"><label style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px;">EUR / TWD</label><input type="number" id="fx-eur" step="0.001" oninput="updateFX()" style="font-size:18px;font-family:var(--font-mono);font-weight:500;background:none;border:none;outline:none;width:100%;color:var(--color-text-primary);"></div>
+    </div>
+    <div style="font-size:13px;font-weight:500;margin-bottom:10px;">其他設定</div>
+    <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;margin-bottom:8px;"><label style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px;">現金 (TWD)</label><input type="number" id="cash-input" oninput="updateCash()" style="font-size:18px;font-family:var(--font-mono);font-weight:500;background:none;border:none;outline:none;width:100%;color:var(--color-text-primary);"></div>
+    <div style="background:var(--color-background-secondary);border-radius:8px;padding:.875rem 1rem;"><label style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px;">貪婪恐懼指數 FGI</label><input type="number" id="fgi-input" min="0" max="100" oninput="updateFGI()" style="font-size:18px;font-family:var(--font-mono);font-weight:500;background:none;border:none;outline:none;width:100%;color:var(--color-text-primary);"></div>
+    <p style="font-size:12px;color:var(--color-text-secondary);margin-top:1.25rem;">點擊股票表或選擇權表中的「現價 ✎」欄位可直接編輯，修改後自動重新計算。</p>
+  </div>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+let fx={USD:31.991,JPY:0.200427,ZAR:1.869836,EUR:36.8942};
+let cash=132,fgi=10;
+let sKey='mvTWD',sDir=-1;
+const catC={'科技':'#378ADD','AI':'#1D9E75','ETF':'#73726c','能源':'#BA7517','衛星':'#D4537E','無人機':'#534AB7','醫療':'#D85A30','量子':'#639922','雜項':'#888780'};
+
+let stocks=[
+  {t:'NVDA',n:'NVIDIA Corp',sh:203.591,p:175.2,cost:7565.67,cur:'USD',type:'Stock',cat:'科技'},
+  {t:'SOFI',n:'SoFi Technologies',sh:2100,p:16.7,cost:49097,cur:'USD',type:'Stock',cat:'AI'},
+  {t:'META',n:'Meta Platforms',sh:40,p:592.92,cost:27644.8,cur:'USD',type:'Stock',cat:'科技'},
+  {t:'QQQM',n:'Invesco NASDAQ 100 ETF',sh:402.838,p:240.42,cost:78350.13,cur:'USD',type:'ETF',cat:'ETF'},
+  {t:'VOO',n:'Vanguard S&P 500 ETF',sh:109.814,p:602.38,cost:60099.96,cur:'USD',type:'ETF',cat:'ETF'},
+  {t:'SPMO',n:'Invesco S&P 500 Momentum',sh:414,p:114.84,cost:50389.85,cur:'USD',type:'ETF',cat:'ETF'},
+  {t:'VTI',n:'Vanguard Total Market ETF',sh:119.366,p:323.18,cost:29723.28,cur:'USD',type:'ETF',cat:'ETF'},
+  {t:'VXUS',n:'Vanguard Total Intl ETF',sh:542.25,p:75.95,cost:35254.35,cur:'USD',type:'ETF',cat:'ETF'},
+  {t:'MSFT',n:'Microsoft Corp',sh:30.228,p:372.74,cost:12730.45,cur:'USD',type:'Stock',cat:'科技'},
+  {t:'ONDS',n:'Ondas Holdings',sh:2550,p:10.68,cost:15500,cur:'USD',type:'Stock',cat:'無人機'},
+  {t:'VST',n:'Vistra Corp',sh:70,p:152.72,cost:13099.8,cur:'USD',type:'Stock',cat:'能源'},
+  {t:'LEU',n:'Centrus Energy Corp',sh:50,p:195.84,cost:12924,cur:'USD',type:'Stock',cat:'能源'},
+  {t:'NBIS',n:'Nebius Group NV',sh:55,p:114.91,cost:4507.95,cur:'USD',type:'Stock',cat:'AI'},
+  {t:'AMZN',n:'Amazon.com Inc',sh:30,p:207.24,cost:5020.2,cur:'USD',type:'Stock',cat:'科技'},
+  {t:'OKLO',n:'Oklo Inc',sh:45,p:54.96,cost:3809.25,cur:'USD',type:'Stock',cat:'能源'},
+  {t:'LITE',n:'Lumentum Holdings',sh:10,p:801.99,cost:1878.08,cur:'USD',type:'Stock',cat:'能源'},
+  {t:'ASTS',n:'AST SpaceMobile',sh:50,p:86.98,cost:2763.45,cur:'USD',type:'Stock',cat:'衛星'},
+  {t:'TSLA',n:'Tesla Inc',sh:5,p:383.03,cost:1843.35,cur:'USD',type:'Stock',cat:'科技'},
+  {t:'FLJP',n:'Franklin FTSE Japan ETF',sh:30.69,p:35.7,cost:881.63,cur:'USD',type:'ETF',cat:'ETF'},
+  {t:'RCAT',n:'Red Cat Holdings',sh:50,p:16.08,cost:415,cur:'USD',type:'Stock',cat:'無人機'},
+  {t:'EOSE',n:'Eos Energy Enterprises',sh:100,p:5.09,cost:1508.68,cur:'USD',type:'Stock',cat:'能源'},
+  {t:'CRDO',n:'Credo Technology',sh:10,p:100.3,cost:1250,cur:'USD',type:'Stock',cat:'AI'},
+  {t:'AVGO',n:'Broadcom Inc',sh:0.003,p:318.29,cost:0.5049,cur:'USD',type:'Stock',cat:'科技'},
+  {t:'AAPL',n:'Apple Inc',sh:0.0041,p:251.64,cost:0.856,cur:'USD',type:'Stock',cat:'科技'},
+  {t:'2317',n:'鴻海精密',sh:1000,p:200,cost:169500,cur:'TWD',type:'Stock',cat:'科技'},
+  {t:'2454',n:'聯發科技',sh:2000,p:1620,cost:2000,cur:'TWD',type:'Stock',cat:'科技'},
+  {t:'2330',n:'台積電',sh:200,p:1845,cost:100678,cur:'TWD',type:'Stock',cat:'科技'},
+  {t:'1605',n:'華新麗華',sh:205,p:31.9,cost:205,cur:'TWD',type:'Stock',cat:'科技'},
+  {t:'3231',n:'緯創資通',sh:162,p:128,cost:162,cur:'TWD',type:'Stock',cat:'科技'},
+  {t:'0050',n:'元大台灣50',sh:2664,p:76.2,cost:121691.52,cur:'TWD',type:'ETF',cat:'ETF'},
+  {t:'006208',n:'富邦台灣50',sh:5628,p:176.55,cost:431329.92,cur:'TWD',type:'ETF',cat:'ETF'},
+  {t:'00891',n:'中信台灣半導體',sh:2000,p:24.5,cost:24260,cur:'TWD',type:'ETF',cat:'ETF'},
+  {t:'00893',n:'國泰電動車ETF',sh:2000,p:33.86,cost:29920,cur:'TWD',type:'ETF',cat:'ETF'},
+];
+
+let optData=[
+  {t:'ONDS',type:'Call',strike:0.5,exp:'2026/03/20',sh:600,p:10.65,cost:2100,cat:'無人機'},
+  {t:'ONDS',type:'Call',strike:2.5,exp:'2026/03/20',sh:200,p:8.83,cost:350,cat:'無人機'},
+  {t:'ONDS',type:'Call',strike:3.0,exp:'2026/03/20',sh:200,p:8.07,cost:310,cat:'無人機'},
+  {t:'RCAT',type:'Call',strike:4.95,exp:'2027/01/15',sh:500,p:10.6,cost:2475,cat:'無人機'},
+  {t:'UUUU',type:'Call',strike:3.3,exp:'2027/01/15',sh:1000,p:10.8,cost:3300,cat:'能源'},
+  {t:'UUUU',type:'Call',strike:5.5,exp:'2027/01/15',sh:1000,p:14.63,cost:5500,cat:'能源'},
+  {t:'NBIS',type:'Call',strike:36.3,exp:'2026/12/18',sh:300,p:49.08,cost:10890,cat:'AI'},
+  {t:'NBIS',type:'Call',strike:36.0,exp:'2026/12/18',sh:300,p:48.2,cost:10800,cat:'AI'},
+  {t:'NVDA',type:'Put',strike:1.6,exp:'N/A',sh:-200,p:0.99,cost:-320,cat:'科技'},
+];
+
+let fundsData=[
+  {isin:'XS1167524922',n:'EIB 8.125% 南非幣債券 (2026)',sh:2400,p:105.07,cost:242319.79,cur:'ZAR'},
+];
+
+let trades=[
+  {date:'2026-02-23',t:'LITE',type:'Sell',sh:50,p:670,cur:'USD'},
+  {date:'2026-02-23',t:'ASTS',type:'Sell',sh:50,p:84.12,cur:'USD'},
+  {date:'2026-02-23',t:'RCAT',type:'Sell',sh:50,p:12.71,cur:'USD'},
+  {date:'2026-02-09',t:'AAPL',type:'Sell',sh:11.05,p:273.03,cur:'USD'},
+  {date:'2026-02-05',t:'CRWD',type:'Sell',sh:5,p:410.7,cur:'USD'},
+  {date:'2026-01-30',t:'CRDO',type:'Buy',sh:10,p:125,cur:'USD'},
+  {date:'2026-01-29',t:'LEU',type:'Buy',sh:18,p:300,cur:'USD'},
+  {date:'2026-01-26',t:'ONDS',type:'Buy',sh:500,p:11,cur:'USD'},
+  {date:'2025-12-19',t:'ONDS',type:'Buy',sh:1000,p:5,cur:'USD'},
+  {date:'2025-12-09',t:'SOFI',type:'Buy',sh:100,p:27,cur:'USD'},
+  {date:'2025-11-17',t:'LEU',type:'Buy',sh:12,p:227,cur:'USD'},
+  {date:'2025-10-31',t:'VOO',type:'Buy',sh:22,p:628.38,cur:'USD'},
+];
+
+const storageKey='portfolio_tracker_2025_data';
+
+function saveState(){
+  const data={fx,cash,fgi,stocks,optData,fundsData,trades};
+  localStorage.setItem(storageKey,JSON.stringify(data));
+}
+
+function loadState(){
+  const raw=localStorage.getItem(storageKey); if(!raw)return;
+  try{
+    const d=JSON.parse(raw);
+    if(d.fx) fx={...fx,...d.fx};
+    if(typeof d.cash==='number') cash=d.cash;
+    if(typeof d.fgi==='number') fgi=d.fgi;
+    if(Array.isArray(d.stocks)) stocks=d.stocks;
+    if(Array.isArray(d.optData)) optData=d.optData;
+    if(Array.isArray(d.fundsData)) fundsData=d.fundsData;
+    if(Array.isArray(d.trades)) trades=d.trades;
+  }catch(err){console.warn('載入本地資料失敗',err);}
+}
+
+function toTWD(v,c){if(c==='USD')return v*fx.USD;if(c==='JPY')return v*fx.JPY;if(c==='ZAR')return v*fx.ZAR;if(c==='EUR')return v*fx.EUR;return v;}
+function fmt(n,d=0){return new Intl.NumberFormat('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d}).format(n);}
+function pct(n){return(n>=0?'+':'')+n.toFixed(1)+'%';}
+function pc(n){return n>=0?'pos':'neg';}
+
+function compS(){return stocks.map(s=>{const mv=s.sh*s.p,mvTWD=toTWD(mv,s.cur),pnl=mv-s.cost,p2=s.cost>0?pnl/s.cost*100:0;return{...s,mv,mvTWD,pnl,pct:p2};});}
+function compO(){return optData.map(o=>{const mv=o.sh*o.p,mvTWD=mv*fx.USD,pnl=mv-o.cost,p2=o.cost!==0?pnl/Math.abs(o.cost)*100:0;return{...o,mv,mvTWD,pnl,pct:p2};});}
+function compF(){return fundsData.map(f=>{const mv=f.sh*f.p,mvTWD=toTWD(mv,f.cur),pnl=mv-f.cost;return{...f,mv,mvTWD,pnl};});}
+
+function show(id,btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  btn.classList.add('active');
+  if(id==='stocks')renderStocks();
+  if(id==='options')renderOpts();
+  if(id==='funds')renderFunds();
+  if(id==='trades')renderTrades();
+}
+
+let aC=null,cC=null;
+function renderDash(){
+  const cs=compS(),co=compO(),cf=compF();
+  const usTWD=cs.filter(s=>s.cur==='USD').reduce((a,s)=>a+s.mvTWD,0);
+  const twTWD=cs.filter(s=>s.cur==='TWD').reduce((a,s)=>a+s.mvTWD,0);
+  const optTWD=co.reduce((a,o)=>a+o.mvTWD,0);
+  const fndTWD=cf.reduce((a,f)=>a+f.mvTWD,0);
+  const total=usTWD+twTWD+optTWD+fndTWD+cash;
+  document.getElementById('s-total').textContent='NT$'+fmt(total);
+  document.getElementById('s-us').textContent='$'+fmt(usTWD/fx.USD);
+  document.getElementById('s-tw').textContent='NT$'+fmt(twTWD);
+  document.getElementById('s-opt').textContent='$'+fmt(optTWD/fx.USD);
+  const ad=[{l:'美股',v:usTWD,c:'#378ADD'},{l:'台股',v:twTWD,c:'#1D9E75'},{l:'選擇權',v:optTWD,c:'#534AB7'},{l:'基金',v:fndTWD,c:'#BA7517'},{l:'現金',v:cash,c:'#73726c'}].filter(d=>d.v>0);
+  document.getElementById('alloc-legend').innerHTML=ad.map(d=>`<span style="display:flex;align-items:center;gap:4px;"><span style="width:9px;height:9px;border-radius:2px;background:${d.c};display:inline-block;"></span>${d.l} ${(d.v/total*100).toFixed(1)}%</span>`).join('');
+  const ctx1=document.getElementById('chart-alloc').getContext('2d');
+  if(aC)aC.destroy();
+  aC=new Chart(ctx1,{type:'doughnut',data:{labels:ad.map(d=>d.l),datasets:[{data:ad.map(d=>d.v),backgroundColor:ad.map(d=>d.c),borderWidth:0,hoverOffset:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`NT$${fmt(c.parsed)} (${(c.parsed/total*100).toFixed(1)}%)`}}},cutout:'62%'}});
+  const catT={};cs.forEach(s=>{catT[s.cat]=(catT[s.cat]||0)+s.mvTWD;});
+  const sv=Object.entries(catT).sort((a,b)=>b[1]-a[1]);
+  const ctx2=document.getElementById('chart-cat').getContext('2d');
+  if(cC)cC.destroy();
+  cC=new Chart(ctx2,{type:'bar',data:{labels:sv.map(d=>d[0]),datasets:[{data:sv.map(d=>d[1]),backgroundColor:sv.map(d=>catC[d[0]]||'#888780'),borderRadius:3,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`NT$${fmt(c.parsed)}`}}},scales:{x:{grid:{color:'rgba(128,128,128,.08)'},ticks:{callback:v=>'NT$'+fmt(v/1e6,1)+'M',font:{size:10}}},y:{grid:{display:false},ticks:{font:{size:11}}}}}});
+  const top=[...cs].sort((a,b)=>b.mvTWD-a.mvTWD).slice(0,10);
+  const mx=top[0].mvTWD;
+  document.getElementById('top-holdings').innerHTML=top.map(s=>`<div style="display:grid;grid-template-columns:56px 1fr 96px 62px;gap:8px;align-items:center;padding:6px 0;border-bottom:.5px solid var(--color-border-tertiary);"><span style="font-size:12px;font-weight:500;">${s.t}</span><div style="background:var(--color-background-secondary);border-radius:2px;height:5px;overflow:hidden;"><div style="background:${catC[s.cat]||'#888'};height:100%;width:${(s.mvTWD/mx*100).toFixed(0)}%;"></div></div><span style="font-size:12px;font-family:var(--font-mono);text-align:right;">NT$${fmt(s.mvTWD)}</span><span style="font-size:12px;font-family:var(--font-mono);text-align:right;" class="${pc(s.pct)}">${pct(s.pct)}</span></div>`).join('');
+}
+
+function sortStocks(k){if(sKey===k)sDir*=-1;else{sKey=k;sDir=-1;}renderStocks();}
+
+function renderStocks(){
+  const reg=document.getElementById('filter-region').value;
+  const tp=document.getElementById('filter-type').value;
+  let cs=compS();
+  if(reg!=='all')cs=cs.filter(s=>reg==='US'?s.cur==='USD':s.cur==='TWD');
+  if(tp!=='all')cs=cs.filter(s=>s.type===tp);
+  cs.sort((a,b)=>sDir*(a[sKey]>b[sKey]?1:-1));
+  document.getElementById('stock-count').textContent=cs.length+'檔';
+  const sym=s=>s.cur==='TWD'?'NT$':'$';
+  document.getElementById('stocks-tbody').innerHTML=cs.map(s=>`<tr>
+    <td style="font-weight:500;">${s.t}</td>
+    <td style="color:var(--color-text-secondary);font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;">${s.n}</td>
+    <td>${fmt(s.sh,s.sh%1===0?0:4)}</td>
+    <td onclick="editP('${s.t}')" title="點擊編輯" style="cursor:pointer;color:var(--color-text-info);" id="sp-${s.t}">${sym(s)}${s.p.toFixed(s.cur==='TWD'&&s.p>100?1:2)}</td>
+    <td>${sym(s)}${fmt(s.mv)}</td>
+    <td style="color:var(--color-text-secondary);">${sym(s)}${fmt(s.cost)}</td>
+    <td class="${pc(s.pnl)}">${s.pnl>=0?'+':'−'}${sym(s)}${fmt(Math.abs(s.pnl))}</td>
+    <td class="${pc(s.pct)}">${pct(s.pct)}</td>
+    <td style="font-weight:500;">NT$${fmt(s.mvTWD)}</td>
+  </tr>`).join('');
+  const tMV=cs.reduce((a,s)=>a+s.mvTWD,0),tCost=cs.reduce((a,s)=>a+toTWD(s.cost,s.cur),0),tPnl=tMV-tCost;
+  document.getElementById('stocks-tfoot').innerHTML=`<tr style="font-weight:500;background:var(--color-background-secondary);"><td colspan="2" style="font-family:var(--font-sans);">合計 ${cs.length} 檔</td><td colspan="3">—</td><td style="font-family:var(--font-sans);">NT$${fmt(tCost)}</td><td class="${pc(tPnl)}" style="font-family:var(--font-sans);">${tPnl>=0?'+':'−'}NT$${fmt(Math.abs(tPnl))}</td><td class="${pc(tPnl)}">${pct(tPnl/tCost*100)}</td><td style="font-family:var(--font-sans);">NT$${fmt(tMV)}</td></tr>`;
+}
+
+function editP(t){
+  const cell=document.getElementById('sp-'+t);
+  if(!cell||cell.querySelector('input'))return;
+  const s=stocks.find(x=>x.t===t);
+  if(!s)return;
+  cell.innerHTML=`<input class="pe" type="number" value="${s.p}" step="${s.p>100?'1':'0.01'}" autofocus>`;
+  const inp=cell.querySelector('input');inp.select();
+  inp.onblur=()=>{const v=parseFloat(inp.value);if(!isNaN(v)&&v>0){s.p=v;saveState();}renderStocks();renderDash();};
+  inp.onkeydown=e=>{if(e.key==='Enter')inp.blur();};
+}
+
+function renderOpts(){
+  const co=compO();
+  document.getElementById('options-tbody').innerHTML=co.map((o,i)=>`<tr>
+    <td style="font-weight:500;">${o.t}</td>
+    <td><span class="pill" style="background:${o.type==='Call'?'#EAF3DE':'#FCEBEB'};color:${o.type==='Call'?'#3B6D11':'#A32D2D'};">${o.type}</span></td>
+    <td>$${o.strike}</td>
+    <td style="text-align:left;font-size:11px;color:var(--color-text-secondary);">${o.exp}</td>
+    <td>${fmt(o.sh)}</td>
+    <td onclick="editOP(${i})" title="點擊編輯" style="cursor:pointer;color:var(--color-text-info);" id="op-${i}">$${o.p.toFixed(2)}</td>
+    <td>$${fmt(o.mv)}</td>
+    <td style="color:var(--color-text-secondary);">$${fmt(o.cost)}</td>
+    <td class="${pc(o.pnl)}">${o.pnl>=0?'+':'−'}$${fmt(Math.abs(o.pnl))}</td>
+    <td class="${pc(o.pct)}">${pct(o.pct)}</td>
+    <td style="font-weight:500;">NT$${fmt(o.mvTWD)}</td>
+  </tr>`).join('');
+  const tMV=co.reduce((a,o)=>a+o.mv,0),tCost=co.reduce((a,o)=>a+o.cost,0),tPnl=tMV-tCost;
+  document.getElementById('options-tfoot').innerHTML=`<tr style="font-weight:500;background:var(--color-background-secondary);"><td colspan="6" style="font-family:var(--font-sans);">合計</td><td>$${fmt(tMV)}</td><td>$${fmt(tCost)}</td><td class="${pc(tPnl)}">${tPnl>=0?'+':'−'}$${fmt(Math.abs(tPnl))}</td><td class="${pc(tPnl)}">${pct(tPnl/Math.abs(tCost)*100)}</td><td style="font-family:var(--font-sans);">NT$${fmt(co.reduce((a,o)=>a+o.mvTWD,0))}</td></tr>`;
+}
+
+function editOP(i){
+  const cell=document.getElementById('op-'+i);
+  if(!cell||cell.querySelector('input'))return;
+  cell.innerHTML=`<input class="pe" type="number" value="${optData[i].p}" step="0.01" autofocus>`;
+  const inp=cell.querySelector('input');inp.select();
+  inp.onblur=()=>{const v=parseFloat(inp.value);if(!isNaN(v)){optData[i].p=v;saveState();}renderOpts();renderDash();};
+  inp.onkeydown=e=>{if(e.key==='Enter')inp.blur();};
+}
+
+function renderFunds(){
+  const cf=compF();
+  document.getElementById('funds-tbody').innerHTML=cf.map(f=>`<tr>
+    <td style="font-family:var(--font-sans);">${f.n}</td>
+    <td style="font-family:var(--font-sans);">${f.cur}</td>
+    <td>${fmt(f.sh)}</td>
+    <td>${f.p.toFixed(2)}</td>
+    <td>${fmt(f.mv)}</td>
+    <td style="color:var(--color-text-secondary);">${fmt(f.cost)}</td>
+    <td class="${pc(f.pnl)}">${f.pnl>=0?'+':'−'}${fmt(Math.abs(f.pnl))}</td>
+    <td style="font-weight:500;">NT$${fmt(f.mvTWD)}</td>
+  </tr>`).join('');
+}
+
+function renderTrades(){
+  document.getElementById('trades-tbody').innerHTML=trades.map(tr=>`<tr>
+    <td style="font-family:var(--font-sans);color:var(--color-text-secondary);">${tr.date}</td>
+    <td style="font-weight:500;">${tr.t}</td>
+    <td><span class="pill" style="background:${tr.type==='Buy'?'#EAF3DE':'#FCEBEB'};color:${tr.type==='Buy'?'#3B6D11':'#A32D2D'};">${tr.type==='Buy'?'買入':'賣出'}</span></td>
+    <td>${fmt(tr.sh,tr.sh%1===0?0:4)}</td>
+    <td>${tr.cur==='USD'?'$':'NT$'}${tr.p.toFixed(2)}</td>
+    <td style="font-weight:500;">${tr.cur==='USD'?'$':'NT$'}${fmt(tr.sh*tr.p)}</td>
+    <td style="font-family:var(--font-sans);color:var(--color-text-secondary);">${tr.cur}</td>
+  </tr>`).join('');
+}
+
+function addTrade(){
+  const d=document.getElementById('t-date').value,ty=document.getElementById('t-type').value,ti=document.getElementById('t-ticker').value.toUpperCase(),sh=parseFloat(document.getElementById('t-shares').value),p=parseFloat(document.getElementById('t-price').value),cur=document.getElementById('t-currency').value;
+  if(!d||!ti||isNaN(sh)||isNaN(p)){alert('請填入所有欄位');return;}
+  trades.unshift({date:d,t:ti,type:ty,sh,p,cur});
+  ['t-date','t-ticker','t-shares','t-price'].forEach(id=>document.getElementById(id).value='');
+  saveState();
+  renderTrades();
+  renderDash();
+}
+
+function addStock(){
+  const t=document.getElementById('new-ticker').value.trim().toUpperCase();
+  const n=document.getElementById('new-name').value.trim();
+  const sh=parseFloat(document.getElementById('new-shares').value);
+  const p=parseFloat(document.getElementById('new-price').value);
+  const c=parseFloat(document.getElementById('new-cost').value);
+  const cur=document.getElementById('new-currency').value;
+  const type=document.getElementById('new-type').value;
+  const cat=document.getElementById('new-cat').value.trim()||'雜項';
+  if(!t||!n||isNaN(sh)||isNaN(p)||isNaN(c)){alert('請填入所有欄位');return;}
+  stocks.push({t,n,sh,p,cost:c,cur,type,cat});
+  ['new-ticker','new-name','new-shares','new-price','new-cost','new-cat'].forEach(id=>document.getElementById(id).value='');
+  saveState();
+  renderStocks();
+  renderDash();
+}
+
+function updateFX(){
+  fx.USD=parseFloat(document.getElementById('fx-usd').value)||fx.USD;
+  fx.JPY=parseFloat(document.getElementById('fx-jpy').value)||fx.JPY;
+  fx.ZAR=parseFloat(document.getElementById('fx-zar').value)||fx.ZAR;
+  fx.EUR=parseFloat(document.getElementById('fx-eur').value)||fx.EUR;
+  saveState();
+  renderDash();
+}
+function updateCash(){cash=parseFloat(document.getElementById('cash-input').value)||0;saveState();renderDash();}
+function updateFGI(){fgi=parseInt(document.getElementById('fgi-input').value)||0;saveState();}
+
+loadState();
+
+document.getElementById('fx-usd').value=fx.USD;
+document.getElementById('fx-jpy').value=fx.JPY;
+document.getElementById('fx-zar').value=fx.ZAR;
+document.getElementById('fx-eur').value=fx.EUR;
+document.getElementById('cash-input').value=cash;
+document.getElementById('fgi-input').value=fgi;
+renderDash();
+renderStocks();
+</script>
